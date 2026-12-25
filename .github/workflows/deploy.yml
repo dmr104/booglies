@@ -1,0 +1,79 @@
+
+name: Deploy production and staging
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Prevent simultaneous deployments.
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      # Get the production branch.
+      - name: Checkout production
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          path: production
+
+      # Get the development branch.
+      - name: Checkout staging
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          path: staging-source
+
+      # Configure GitHub Pages.
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      # Assemble both websites.
+      - name: Assemble websites
+        run: |
+          mkdir -p _site
+
+          # Copy production website to the root.
+          git -C production archive HEAD |
+            tar -xf - -C _site
+
+          # Replace any existing staging directory.
+          rm -rf _site/staging
+          mkdir -p _site/staging
+
+          # Copy development website into staging.
+          git -C staging-source archive HEAD |
+            tar -xf - -C _site/staging
+
+          # Do not publish workflow files.
+          rm -rf _site/.github
+          rm -rf _site/staging/.github
+
+      # Upload the combined website.
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      # Publish both websites.
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
